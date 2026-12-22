@@ -1,0 +1,41 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Coffee voltammetry • Evaluation curves</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.5 system-ui;color:#162c40;background:#f5f6f3;margin:0}main{max-width:1100px;margin:auto;padding:3vw}h1{letter-spacing:-.04em;margin:.25em 0;font-size:clamp(26px,4vw,40px)}small{color:#087267;font-weight:bold;letter-spacing:.12em}p{color:#526678}section{background:white;border:1px solid #dfe5e8;padding:2vw;border-radius:14px}label{font-size:13px;display:flex;flex-direction:column;gap:5px;font-weight:600}nav{display:flex;gap:12px;flex-wrap:wrap}select{border:1px solid #c2cfd7;border-radius:6px;font:inherit;background:white;padding:9px;color:inherit}svg{display:block;width:100%;touch-action:pan-y}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:6px 3px;border-bottom:1px solid #edf0f2}th{color:#526678;font-weight:500}td:first-child,th:first-child{text-align:left}button{background:none;color:inherit;border:none;cursor:pointer;font:inherit;padding:0}i{display:inline-block;width:14px;height:4px;vertical-align:middle;margin-right:7px}tr.off{opacity:.35}b{font-variant-numeric:tabular-nums}#sum{margin:18px 0 4px}#slider{width:100%;accent-color:#14776e}#wrap{overflow:auto}footer{font-size:13px;color:#526678;margin-top:18px}
+</style>
+<main><small>COFFEE VOLTAMMETRY &nbsp; / &nbsp; 120 CONFIGURATIONS</small>
+<h1>Learning rate and generalization</h1>
+<p>Six held-out roasts · 30 conditions · Predictions averaged across three seeds before scoring</p>
+<section>
+<nav>
+<label>Model<select id="net"><option value="rich">CNN with derivatives</option><option value="heads">CNN with separate heads</option><option value="gru">Five-cycle GRU</option></select></label>
+<label>Metric<select id="metric"><option value="1">TDS MAE (percentage points)</option><option value="2">Roast MAE (Agtron)</option><option value="3">Training MSE (standardized)</option><option value="4">Learning rate</option></select></label>
+<label>Compare<select id="compare"><option value="s">Schedules at a fixed rate</option><option value="r">Rates at a fixed schedule</option><option value="best">Best final rate per schedule</option></select></label>
+<label id="cond">Hold fixed<select id="fixed"></select></label>
+</nav><div id="sum"></div>
+<svg viewBox="0 0 920 365" id="graph" aria-label="Metric versus optimizer updates"></svg>
+<input type=range min=0 max=62 value=62 id=slider aria-label="Checkpoint">
+<div id=wrap><table><thead id=ths></thead><tbody id=rows></tbody></table></div>
+<footer>Move along the plot or use the slider to inspect checkpoints. Click a row label to hide a line. Open circles mark minima for error metrics. Each line connects 63 checkpoints.</footer></section>
+<footer>AdamW, 300 full-batch updates. Warmup rises linearly to the peak over 30 updates. Linear and cosine decay end at zero. “Best final” selects the peak rate with lowest error at step 300 for each schedule and target. These comparisons are exploratory. The same held-out roasts were used to rank runs. Training loss is recorded just before an update, evaluation just after.</footer></main>
+<script>
+const D=DATA_HERE,lr=[.003,.01,.02,.03,.05,.075,.1,.2],sched=['constant','linear','linear_warm','cosine','cosine_warm'],names=['Constant','Linear','Linear + warmup','Cosine','Cosine + warmup'],colors=['#566578','#087674','#44a69d','#b3471f','#ef9838','#9b3d7a','#5066b9','#946f31'];
+const $=id=>document.getElementById(id),v=id=>$(id).value,ep=D.epochs,hide=new Set();let lines,ix,fmt;
+function reset(){let rate=v('compare')=='s';$('cond').style.display=v('compare')=='best'?'none':'flex';$('fixed').innerHTML=(rate?lr:names).map((x,j)=>'<option value="'+j+'">'+x+'</option>').join('');$('fixed').value=rate?'3':'0';refresh()}
+function refresh(){hide.clear();ix=+v('metric');fmt=x=>ix>=3?x.toPrecision(3):x.toFixed(ix==1?4:3);let a=D[v('net')],n=+v('fixed');
+lines=(v('compare')=='r'?lr:sched).map((q,j)=>{let s=v('compare')=='r'?n:j,r=v('compare')=='r'?j:n;
+if(v('compare')=='best')r=lr.map((_,k)=>k).sort((i,k)=>a[s][i][Math.min(ix,3)-1][62]-a[s][k][Math.min(ix,3)-1][62])[0];
+let z=a[s][r][ix-1];return {label:v('compare')=='r'?String(lr[r]):names[s]+' · '+lr[r],z,min:z.indexOf(Math.min(...z)),color:colors[j]}});draw()}
+function draw(){let vals=lines.flatMap((l,j)=>hide.has(j)?[]:l.z),max=Math.max(...vals),min=Math.min(...vals),log=ix==3;
+let lo=log?Math.log10(min):Math.max(0,min-(max-min)*.07),hi=log?Math.log10(max):max*1.05;
+let x=t=>78+814*t/300,y=z=>310-285*((log?Math.log10(z):z)-lo)/(hi-lo),p='';
+for(let j=0;j<=5;j++){let t=lo+(hi-lo)*j/5;p+='<path stroke="#dde5ea" d="M78 '+(310-57*j)+'h814"/><text x="69" text-anchor="end" y="'+(315-57*j)+'">'+fmt(log?10**t:t)+'</text>'}
+for(let t=0;t<=300;t+=50)p+='<text x="'+x(t)+'" text-anchor="middle" y="335">'+t+'</text>';
+lines.forEach((l,j)=>{if(hide.has(j))return;p+='<polyline stroke="'+l.color+'" stroke-width="2.4" fill="none" points="'+l.z.map((z,k)=>x(ep[k])+','+y(z)).join(' ')+'"/>';if(ix!=4)p+='<circle cx="'+x(ep[l.min])+'" cy="'+y(l.z[l.min])+'" r="4" fill="white" stroke="'+l.color+'" stroke-width="2.5"/>'});
+$('graph').innerHTML='<g fill="#526678" font-size="14">'+p+'<text x="460" y="360">Epoch</text></g><path id="mark" stroke="#29425a" stroke-dasharray="3 4"/>';
+$('sum').textContent=ix==3?'Training MSE · logarithmic scale':ix==4?'Learning rate used at each update':'Mean absolute error on held-out roasts · lower is better';table()}
+function table(){let k=+v('slider');$('mark').setAttribute('d','M'+(78+814*ep[k]/300)+' 18v292');$('ths').innerHTML='<tr><th>Configuration</th><th>Epoch '+ep[k]+'</th><th>Minimum</th><th>At epoch</th><th>Final</th></tr>';
+$('rows').innerHTML=lines.map((l,j)=>'<tr class="'+(hide.has(j)?'off':'')+'"><td><button onclick="toggle('+j+')"><i style="background:'+l.color+'"></i>'+l.label+'</button></td><td><b>'+fmt(l.z[k])+'</b></td><td>'+fmt(l.z[l.min])+'</td><td>'+ep[l.min]+'</td><td>'+fmt(l.z[62])+'</td></tr>').join('')}
+function toggle(j){if(hide.has(j))hide.delete(j);else if(hide.size<lines.length-1)hide.add(j);draw()}
+$('compare').onchange=reset;for(let id of ['net','metric','fixed'])$(id).onchange=refresh;$('slider').oninput=table;
+$('graph').onpointermove=e=>{let b=$('graph').getBoundingClientRect(),t=((e.clientX-b.left)*920/b.width-78)*300/814;$('slider').value=ep.reduce((j,a,k)=>Math.abs(a-t)<Math.abs(ep[j]-t)?k:j,0);table()};reset()
+</script></html>

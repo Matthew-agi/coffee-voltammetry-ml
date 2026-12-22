@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Coffee CNN | Resolution and architecture</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f4f3;color:#193247;font:16px/1.5 system-ui;margin:0}main{max-width:1020px;margin:30px auto;padding:0 16px}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.04em;line-height:1.2;margin:.3em 0}small{color:#00796b;font-weight:700;letter-spacing:.12em}article{padding:20px;background:white;border:1px solid #dfe5e7;border-radius:14px}nav{display:flex;flex-wrap:wrap;gap:14px}label{display:flex;flex-direction:column;font-size:13px;font-weight:bold;gap:4px}select{padding:8px;border:1px solid #b9c7cd;border-radius:6px;color:inherit;background:white;font:inherit}svg{display:block;width:100%}p{color:#496276}b{color:#193247}#note{background:#f0f6f5;padding:12px;border-radius:6px}footer{font-size:14px;margin:20px 0;color:#4b5d71}table{width:100%;font:14px system-ui;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:right}td,th{padding:8px;border-bottom:1px solid #d8e5e7}td:first-child,th:first-child{text-align:left}button{font:inherit;font-weight:bold;cursor:pointer;background:none;border:0;color:inherit}#wrap{overflow:auto}</style>
+<main><small>COFFEE VOLTAMMETRY &nbsp; / &nbsp; FIRST CYCLE</small>
+<h1>Do individual current readings help?</h1>
+<p>Compare the original 55-bin signal with 1,101 readings per direction. Both full-resolution networks use every reading. The spaced version samples every twentieth position within a filter and moves one position at a time.</p>
+<article><nav>
+<label>Compare<select id="mode"><option value="resolution">Input resolution</option><option value="width">Width</option><option value="depth">Depth</option><option value="kernel">Kernel size</option><option value="regularization">Regularization</option><option value="duration">Cosine duration</option><option value="wsd">WSD patience</option></select></label>
+<label id="nl">Model<select id="net"><option value="plain2">2 layers</option><option value="wide2">2 wide</option><option value="plain4">4 layers</option><option value="res4">4 residual</option><option value="plain6">6 layers</option><option value="res6">6 residual</option><option value="plain8">8 layers</option><option value="res8">8 residual</option></select></label>
+<label id="ll">Peak rate<select id="lr"><option>0.03</option><option>0.01</option><option>0.003</option></select></label>
+<label id="fl">Roast<select id="fold"><option value="0">1a</option><option value="1">1b</option><option value="2">1c</option><option value="3">1d</option><option value="4">1e</option><option value="5">1f</option></select></label>
+<label>Metric<select id="metric"><option value="1">TDS MAE (pp)</option><option value="2">Roast MAE (Agtron)</option><option value="3">Train MSE (log)</option></select></label>
+<label>Start epoch<select id="from"><option>25</option><option>1</option><option>10</option><option>50</option></select></label>
+</nav>
+<p id="note"></p>
+<svg id="chart" viewBox="0 0 900 345"></svg><div id="wrap"><table><thead><tr><th>Run</th><th>Minimum</th><th>Epoch</th><th>Final</th><th>End epoch</th></tr></thead><tbody id="rows"></tbody></table></div>
+<footer>Click a run to hide or restore it. Minimum refers to the visible epoch range. Evaluation uses the average of three seed predictions. All runs used AdamW with a joint standardized loss. Full-resolution stages after the resolution comparison use adjacent samples.</footer>
+</article></main>
+<script>
+const D=JSON_DATA,M=JSON_MENU,$=id=>document.getElementById(id),val=id=>$(id).value,colors=['#50617e','#bb4e19','#007868','#8536a5','#397bcc','#947122','#c12e6c'],hide=new Set();
+function draw(){
+let m=val('mode'),j=+val('metric'),start=+val('from'),base=m=='resolution',ws=m=='wsd';
+for(let k of ['nl','ll'])$(k).style.display=base?'flex':'none';$('fl').style.display=ws?'flex':'none';
+let runs=base?[0,1,20].map((n,i)=>[val('net')+'_'+n+'_'+val('lr'),['55 bins','Full · adjacent','Full · 20-step spacing'][i]]):M[m];
+let lines=runs.map(([key,name],i)=>{let z=D[key+(ws?'@'+val('fold'):'')].filter(r=>r[0]>=start);return {name,z,min:z.reduce((a,b)=>a[j]<=b[j]?a:b),last:z.at(-1),color:colors[i]}});
+let details=base?'Eight filters, or 18 for the wide model.':runs[0][0].split('_').slice(0,3).join(' / ')+' (filters / model / kernel in first row).';
+$('note').textContent=(ws?'One held-out roast. WSD ends 30 epochs after the trigger. ':'Six held-out roasts. ')+details+' Lower is better.';
+let trans=v=>j==3?Math.log10(v):v,fmt=v=>j==3?v.toPrecision(3):v.toFixed(j==1?4:3),zz=lines.flatMap((l,i)=>hide.has(i)?[]:l.z.map(a=>trans(a[j]))),a=Math.min(...zz),b=Math.max(...zz),pad=(b-a)*.07||.01,lo=a-pad,hi=b+pad,end=Math.max(...lines.map(l=>l.last[0])),X=t=>78+(t-start)*796/Math.max(1,end-start),Y=v=>295-275*(v-lo)/(hi-lo),s='';
+for(let i=0;i<=5;i++){let q=lo+(hi-lo)*i/5;s+='<path d="M78 '+Y(q)+'h796" stroke="#dde7e9"/><text x="68" y="'+(Y(q)+5)+'" text-anchor="end">'+fmt(j==3?10**q:q)+'</text>'}
+for(let t=25;t<=end;t+=25)if(t>=start)s+='<text x="'+X(t)+'" y="316" text-anchor="middle">'+t+'</text>';
+lines.forEach(({z,color},i)=>{if(hide.has(i))return;
+s+='<polyline fill="none" stroke-width="2.5" stroke="'+color+'" points="'+z.map(q=>X(q[0])+','+Y(trans(q[j]))).join(' ')+'"/>';
+for(let q of z)s+='<circle cx="'+X(q[0])+'" cy="'+Y(trans(q[j]))+'" r="2.5" fill="'+color+'"><title>Epoch '+q[0]+' · '+fmt(q[j])+'</title></circle>'});
+$('chart').innerHTML='<g font-size="14" fill="#526676">'+s+'<text x="455" y="340">Epoch</text></g>';
+$('rows').innerHTML=lines.map((l,i)=>'<tr style="opacity:'+(hide.has(i)?.4:1)+'"><td><button style="color:'+l.color+'" onclick="toggle('+i+')">● '+l.name+'</button></td><td>'+fmt(l.min[j])+'</td><td>'+l.min[0]+'</td><td>'+fmt(l.last[j])+'</td><td>'+l.last[0]+'</td></tr>').join('');
+window.count=lines.length}
+function toggle(i){if(hide.has(i))hide.delete(i);else if(hide.size<window.count-1)hide.add(i);draw()}
+for(let k of ['mode','net','lr','fold','metric','from'])$(k).onchange=()=>{hide.clear();draw()};draw()
+</script></html>
