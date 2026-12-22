@@ -8,60 +8,60 @@ Each line on the left represents a different roast. The same amount of charge ca
 
 ## What the paper showed
 
-[Bumbaugh and colleagues](https://doi.org/10.1038/s41467-026-71526-5) varied the voltage on a platinum electrode immersed in brewed coffee and recorded the current as the voltage went down and back up. They measured the charge passed over part of the first sweep by adding up the current over time after subtracting the background signal.
+[Bumbaugh and colleagues](https://doi.org/10.1038/s41467-026-71526-5) used cyclic voltammetry to characterize brewed coffee with a platinum electrode. They integrated the background-corrected cathodic current over the hydrogen underpotential deposition region of the first cycle.
 
-For each roast, charge rose nearly in a straight line as the coffee got stronger. The slope depended on how dark the beans were. The researchers also showed that material accumulating on the electrode reduced the current on later sweeps.
+For each roast, charge rose nearly in a straight line as the coffee got stronger. The slope depended on how dark the beans were. The researchers attributed the progressive reduction in current across successive cycles to electrode fouling.
 
 I [refit the six lines](results/calibration.csv) using the authors’ published charge measurements. The lines explained **97.6% to 99.7%** of the variation in charge within each roast. The slope fell from 31.1 microcoulombs per percentage point of dissolved solids for the lightest roast to 20.4 for the darkest.
 
 ## What I tested
 
-Could a model estimate both properties from a current trace when it had never seen that roast? The paper describes how charge, strength and color relate. It does not report errors for this prediction task. The charge comparison below is my own linear model fitted to the authors’ measurements.
+Could we predict both coffee strength and roast color directly from a voltammogram, including roast levels excluded from training? The paper describes how charge, strength and color relate. It does not report errors for this prediction task. The charge comparison below is my own linear model fitted to the authors’ measurements.
 
-I held out all five strengths of one roast, trained on the other five roasts and repeated this for all six. That gave **30 predictions per target**. To choose between ridge regression and partial least squares (PLS), I took turns setting aside one of the five training roasts. I used the same procedure to choose how complex each model should be. Neither measured strength nor measured color went into these models.
+I used leave-one-roast-out cross-validation, training on five roast levels and evaluating on all five concentrations of the sixth. This produced 30 out-of-fold predictions per target. I used nested cross-validation to select between ridge regression and partial least squares (PLS) and optimize their hyperparameters independently for each target. Neither measured strength nor measured color went into these models.
 
-Each number below is the average absolute difference between the prediction and the measurement. Lower is better. Strength is the percentage of the drink’s mass that comes from dissolved solids (TDS). An error of 0.05 percentage points is the difference between 1.30% and 1.35% TDS. Higher whole-bean Agtron readings mean lighter beans.
+I evaluated predictions using mean absolute error (MAE), measured in percentage points of total dissolved solids (TDS) for beverage strength and Agtron units for roast color. An error of 0.05 percentage points is the difference between 1.30% and 1.35% TDS. Higher whole-bean Agtron readings mean lighter beans.
 
 | Input | Strength error (percentage points) | Color error (Agtron units) |
 |---|---:|---:|
-| Training average alone | 0.3279 | 7.55 |
-| First-cycle charge, straight line | 0.1065 | 7.47 |
-| Charge, allowing a curved relationship | 0.0991 | 6.63 |
-| First outward sweep | 0.0488 | **2.88** |
+| Training-set mean | 0.3279 | 7.55 |
+| Integrated charge, linear regression | 0.1065 | 7.47 |
+| Integrated charge, polynomial regression | 0.0991 | 6.63 |
+| First cathodic sweep | 0.0488 | **2.88** |
 | First complete cycle | 0.0469 | 5.04 |
 | First two cycles | 0.0415 | 4.29 |
 | First three cycles | **0.0383** | 5.19 |
 | First four cycles | 0.0396 | 5.29 |
 | All five cycles | 0.0414 | 5.32 |
-| Choose one to five cycles using the training roasts | 0.0392 | 4.91 |
-| Also let the model choose the first outward sweep | 0.0464 | 3.08 |
+| Cross-validated cycle selection (1–5) | 0.0392 | 4.91 |
+| Cross-validated cycle selection (including first cathodic sweep) | 0.0464 | 3.08 |
 
-The outward sweep beat charge alone on four of six roasts for strength and five of six for color. Later cycles helped more with strength than color. When I gave a separate model the **measured strength** as well as charge, its color error fell from 7.47 to 4.71. That requires an extra measurement.
+The outward sweep beat charge alone on four of six roasts for strength and five of six for color. Later cycles helped more with strength than color. Adding measured TDS as a second independent variable reduced roast color MAE from 7.47 to 4.71 Agtron units.
 
 [Individual predictions](results/cycles_predictions.csv) · [All cycle comparisons](results/cycles_scores.csv) · [Settings chosen in each fold](results/cycles_choices.csv) · [Charge predictions](results/baseline_predictions.csv)
 
 ## What the extensions showed
 
-**Different parts of the signal worked best for different questions.** I used PLS to combine correlated current readings into a few predictors. Changes in current between nearby voltages helped estimate strength. The current level on the outward sweep worked well for color.
+The optimal signal representation differed between targets. Beverage strength was best predicted using the first derivative of the current trace, while roast color was best predicted using the raw cathodic current. I trained separate PLS models for each target.
 
 | Approach | Strength error | Color error |
 |---|---:|---:|
-| PLS using all 2,201 readings from the first cycle for strength and the outward leg for color | 0.0247 | 2.88 |
-| PLS using 22 readings per direction for strength and 55 outward averages for color | 0.0199 | 2.88 |
-| PLS choosing the sample spacing on the training roasts | 0.0223 | 3.08 |
-| Convolutional network (CNN) | 0.0401 | 4.74 |
-| Recurrent network (GRU) | 0.0681 | 3.47 |
-| Transformer | 0.0486 | 3.39 |
+| Full-resolution PLS | 0.0247 | 2.88 |
+| Compact PLS | 0.0199 | 2.88 |
+| PLS with nested voltage resolution selection | 0.0223 | 3.08 |
+| Convolutional neural network (CNN) | 0.0401 | 4.74 |
+| Gated recurrent unit (GRU) | 0.0681 | 3.47 |
+| Transformer encoder | 0.0486 | 3.39 |
 
-The first two PLS recipes use the slope of the current trace for strength and the raw current for color. I picked those recipes after comparing many results on these same roasts. **The 0.0199 result is exploratory.** In the third row I chose the spacing separately for each target using only training roasts. That test used individual outward readings for color. All three used five PLS components for strength and three for color. Reducing the number of readings after recording a full cycle does not establish that a shorter measurement would work.
+I used a Savitzky–Golay filter to estimate the first derivative of the current trace for strength prediction. For roast color, I used the cathodic current directly. The compact model reduced its inputs to 22 samples per sweep for strength and 55 voltage bins for color. I selected these configurations retrospectively across the six roast levels. The compact model achieved a TDS MAE of 0.0199, compared with 0.0223 when voltage resolution was selected through nested cross-validation. In the third row I chose the spacing separately for each target using only training roasts. That test used individual outward readings for color. All three used five PLS components for strength and three for color. Reducing the number of readings after recording a full cycle does not establish that a shorter measurement would work.
 
-For the CNN and GRU I used the training roasts to choose the duration of training as the learning rate followed a cosine curve. The GRU also varied how gradually training started. For the transformer I used the training roasts to choose the learning rate. Each network result averages predictions from three random starts. These experiments used different inputs and tuning budgets. With only six roasts, they give limited evidence about how the model families would compare on another coffee.
+I optimized training duration for the CNN and GRU using cosine learning-rate decay and evaluated multiple warmup durations for the GRU. I selected the transformer's learning rate through nested cross-validation. For each neural architecture, I ensembled predictions across three independent training seeds. These experiments used different inputs and tuning budgets. With only six roasts, they give limited evidence about how the model families would compare on another coffee.
 
-- **More layers and more readings.** Choosing among deeper CNNs gave errors of 0.0443 and 4.34. Keeping the same architecture and learning rate chosen from all eight CNNs, replacing 55 averages per direction with every reading changed the errors from 0.0396 and 4.65 to 0.0509 and 4.38. The extra detail helped color and hurt strength. [Depth](results/depth_nested.csv) · [Resolution](results/full_locked.csv)
-- **When to slow training.** Waiting for validation progress to stall before reducing the learning rate raised the CNN’s strength error from 0.0401 to 0.0533. I also tested constant, linear and cosine schedules, gradual starts and a CNN followed by a GRU. [Training schedules](results/schedules_summary.csv) · [Validation results](results/patience_selected.csv)
-- **Electrode buildup.** In all 30 conditions the average current magnitude between roughly −0.55 and −0.75 V fell on every cycle. The median drop by cycle five was 67%. Fitting an exponential curve to cycles one through four predicted the fifth within 3.38% of the first signal, compared with 4.02% for repeating the fourth reading. Using only the relative losses to predict strength and color gave errors of 0.1960 and 6.64. This window measures signal loss and uses a different calculation from the paper’s charge measurement. [Signal loss](results/fouling.csv) · [Prediction errors](results/founder.csv)
-- **Unseen strengths.** I also held out one dilution level across all six familiar roasts. The smaller PLS recipe gave errors of 0.0296 and 2.45. This answers a different question from predicting a new roast.
-- **Shuffled labels.** I shuffled strength within each roast and reassigned color across roasts. For the outward sweep, the typical shuffled errors were 0.3513 and 9.17. This checks whether the real labels carry a useful signal. [Shuffle results](results/features_permutation.csv) · [Transformer results](results/attention_nested.csv) · [PLS results](results/attention_pls.csv)
+- I evaluated eight CNN architectures, varying network depth, width and residual connections. The deeper architectures achieved a cross-validated MAE of 0.0443 percentage points for TDS and 4.34 Agtron units for roast color. Keeping the same architecture and learning rate chosen from all eight CNNs, replacing 55 averages per direction with every reading changed the errors from 0.0396 and 4.65 to 0.0509 and 4.38. The extra detail helped color and hurt strength. [Depth](results/depth_nested.csv) · [Resolution](results/full_locked.csv)
+- Waiting for validation progress to stall before reducing the learning rate raised the CNN’s strength error from 0.0401 to 0.0533. I also evaluated a hybrid CNN–GRU architecture that extracted features from individual voltammetric cycles and modeled their evolution across successive cycles. [Training schedules](results/schedules_summary.csv) · [Validation results](results/patience_selected.csv)
+- In all 30 conditions the average current magnitude between roughly −0.55 and −0.75 V fell on every cycle. The median drop by cycle five was 67%. I fitted an exponential decay model to the first four cycles and forecast the fifth-cycle response. Normalized MAE was 3.38%, compared with 4.02% for a persistence baseline. Using only the relative losses to predict strength and color gave errors of 0.1960 and 6.64. This window measures signal loss and uses a different calculation from the paper’s charge measurement. [Signal loss](results/fouling.csv) · [Prediction errors](results/founder.csv)
+- I evaluated the compact PLS model using leave-one-dilution-out cross-validation across all six roast levels. The smaller PLS recipe gave errors of 0.0296 and 2.45. This answers a different question from predicting a new roast.
+- I shuffled strength within each roast and reassigned color across roasts. For the outward sweep, the typical shuffled errors were 0.3513 and 9.17. This checks whether the real labels carry a useful signal. [Shuffle results](results/features_permutation.csv) · [Transformer results](results/attention_nested.csv) · [PLS results](results/attention_pls.csv)
 
 ## What these data can establish
 
